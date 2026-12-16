@@ -70,13 +70,28 @@ export async function narrate(id: string, log: (s: string) => void) {
   } else {
     if (!script?.segments.some((s) => s.kind === "narration")) throw new Error("script.md has no narration paragraphs yet.");
     script = saveScript(id, script); // tag new paragraphs with ids
-    voiceKey = "fake" in voice ? "fake" : voice.id;
+    voiceKey = "fake" in voice ? "fake" : "local" in voice ? `local:${voice.local}:${voice.speed ?? 1}:${hashOf("say", JSON.stringify(project.pronounce ?? {}))}` : voice.id;
     const prior = new Map(previous?.segments.map((s) => [s.segmentId, s]) ?? []);
     const beats = script.segments
       .map((seg, i) => ({ seg, i, ...toSpoken(seg.text) }))
       .filter((b) => b.seg.kind === "narration" && b.spoken);
     const voiced: Array<Omit<NarratedSegment, "start" | "end">> = [];
     let revoiced = 0;
+    const local =
+      "local" in voice
+        ? await speakLocally(
+            voice,
+            project.pronounce ?? {},
+            beats
+              .map((b) => ({ b, textHash: hashOf(voiceKey, b.spoken) }))
+              .filter(({ b, textHash }) => {
+                const old = prior.get(b.seg.id);
+                return !(old && old.textHash === textHash && existsSync(path.join(root, old.audioPath)));
+              })
+              .map(({ b, textHash }) => ({ id: b.seg.id, text: b.spoken, out: path.join(root, `audio/${b.seg.id}-${textHash}.wav`) })),
+            log,
+          )
+        : null;
     for (const [k, b] of beats.entries()) {
       const textHash = hashOf(voiceKey, b.spoken);
       const opensSection = b.i > 0 && script.segments[b.i - 1].kind === "heading";
@@ -96,6 +111,10 @@ export async function narrate(id: string, log: (s: string) => void) {
           character_end_times_seconds: chars.map((_, n) => (n + 0.9) * per),
         };
         voiced.push({ segmentId: b.seg.id, textHash, spokenText: b.spoken, audioPath: "", audioDuration: round(dur), words: wordsFromAlignment(b.spoken, b.map, alignment), opensSection });
+      } else if (local) {
+        const r = local.get(b.seg.id)!;
+        const audioPath = `audio/${b.seg.id}-${textHash}.wav`;
+        voiced.push({ segmentId: b.seg.id, textHash, spokenText: b.spoken, audioPath, audioDuration: round(r.duration), words: wordsFromAlignment(b.spoken, b.map, r.alignment), opensSection });
       } else {
         log(`Voicing paragraph ${k + 1} of ${beats.length} (${b.seg.id})`);
         const { audio, alignment } = await speakWithTimestamps(voice.id, b.spoken, { previousText: beats[k - 1]?.spoken, nextText: beats[k + 1]?.spoken });
@@ -211,6 +230,76 @@ async function retime(id: string, narration: Narration, previous: Narration | nu
     if (empty.length) sections.splice(0, sections.length, ...sections.filter((s) => s.segmentIds.length).map((s, index) => ({ ...s, index })));
     return sections;
   });
+}
+
+/**
+ * Voice paragraphs with Kokoro on this computer (engine/scripts/tts/kokoro_tts.py), in one batch.
+ * KINETIC_TTS_PYTHON is the Python that has kokoro-onnx; KINETIC_KOKORO_DIR holds kokoro-v1.1.onnx
+ * (the export that reports durations) and voices-v1.0.bin. Word times become character timing.
+ */
+async function speakLocally(
+  voice: { local: string; speed?: number },
+  say: Record<string, string>,
+  items: Array<{ id: string; text: string; out: string }>,
+  log: (s: string) => void,
+): Promise<Map<string, { duration: number; alignment: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] } }>> {
+  const out = new Map();
+  if (!items.length) return out;
+  const dir = process.env.KINETIC_KOKORO_DIR;
+  if (!dir) throw new Error("Set KINETIC_KOKORO_DIR to the folder with kokoro-v1.1.onnx and voices-v1.0.bin.");
+  const python = process.env.KINETIC_TTS_PYTHON || "python3";
+  const script = path.resolve(import.meta.dirname, "../tts/kokoro_tts.py");
+  log(`Voicing ${items.length} paragraphs locally with Kokoro (${voice.local})…`);
+  const { spawn } = await import("node:child_process");
+  const input = JSON.stringify({
+    model: path.join(dir, "kokoro-v1.1.onnx"),
+    voices: path.join(dir, "voices-v1.0.bin"),
+    voice: voice.local,
+    speed: voice.speed ?? 1,
+    say,
+    items: items.map(({ text, out }) => ({ text, out })),
+  });
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = spawn(python, ["-I", script], { stdio: ["pipe", "pipe", "inherit"] });
+    let buf = "";
+    child.stdout.on("data", (d) => (buf += d));
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve(buf) : reject(new Error(`Local voice failed (exit ${code}).`))));
+    child.stdin.end(input);
+  });
+  const results = JSON.parse(stdout) as Array<{ duration: number; words: Array<[number, number]> }>;
+  items.forEach((item, n) => {
+    const { duration, words } = results[n];
+    const chars = [...item.text];
+    const starts: number[] = [];
+    const ends: number[] = [];
+    let w = -1;
+    let inWord = false;
+    let pos = 0; // character index within the current word
+    let len = 0;
+    for (let c = 0; c < chars.length; c++) {
+      if (/\s/.test(chars[c])) {
+        inWord = false;
+        const t = w >= 0 ? words[w][1] : 0;
+        starts.push(t);
+        ends.push(t);
+        continue;
+      }
+      if (!inWord) {
+        inWord = true;
+        w++;
+        pos = 0;
+        len = 0;
+        while (c + len < chars.length && !/\s/.test(chars[c + len])) len++;
+      }
+      const [a, b] = words[Math.min(w, words.length - 1)];
+      starts.push(a + ((b - a) * pos) / len);
+      ends.push(a + ((b - a) * (pos + 1)) / len);
+      pos++;
+    }
+    out.set(item.id, { duration, alignment: { characters: chars, character_start_times_seconds: starts, character_end_times_seconds: ends } });
+  });
+  return out;
 }
 
 /** Narration from the creator's own recording: transcribe it, line the script up with it, and the recording wins. */

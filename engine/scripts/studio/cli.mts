@@ -296,7 +296,7 @@ async function status(id: string) {
   const narration = getNarration(id);
   const sections = getSections(id);
   console.log(`${project.title} (${project.format}) — ${projectDir(id)}`);
-  console.log(`Voice: ${!project.voice ? "not set" : "fake" in project.voice ? "fake (silent test voice)" : "upload" in project.voice ? `uploaded recording ${project.voice.upload}` : `${project.voice.name} (${project.voice.id})`}`);
+  console.log(`Voice: ${!project.voice ? "not set" : "fake" in project.voice ? "fake (silent test voice)" : "local" in project.voice ? `local Kokoro voice ${project.voice.local}` : "upload" in project.voice ? `uploaded recording ${project.voice.upload}` : `${project.voice.name} (${project.voice.id})`}`);
   console.log(`Style: ${project.style ? `${project.style.vibe}, ${project.style.font}, sound ${soundLevel(project.style)}` : "not set"}`);
   const beats = script?.segments.filter((s) => s.kind === "narration") ?? [];
   console.log(`Script: ${script ? `"${script.title}", ${beats.length} paragraphs, ${beats.reduce((n, s) => n + s.text.split(/\s+/).length, 0)} words` : "none yet"}`);

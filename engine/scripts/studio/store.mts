@@ -27,7 +27,12 @@ export function projectDir(id: string) {
 export const workspace = videoDir;
 export const fileIn = (id: string, name: string) => path.join(projectDir(id), name);
 
-export type Voice = { id: string; name: string } | { upload: string } | { fake: true };
+export type Voice =
+  | { id: string; name: string }
+  | { upload: string }
+  | { fake: true }
+  /** Kokoro on this computer (see engine/scripts/tts/kokoro_tts.py): a voice name such as "af_heart". */
+  | { local: string; speed?: number };
 
 export interface StudioProject {
   id: string;
@@ -41,6 +46,8 @@ export interface StudioProject {
   tightPauses?: boolean;
   /** Paragraph ids (e.g. "b20") whose recording ends in a long silence: cut it, keeping the normal gaps. */
   trimTails?: string[];
+  /** How the local voice should say a word ("Schlotzsky's": "Slotskee's"). */
+  pronounce?: Record<string, string>;
 }
 
 export interface Source {
