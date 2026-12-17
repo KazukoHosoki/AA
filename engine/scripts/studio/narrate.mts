@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { speakWithTimestamps, transcribe, type TranscriptWord } from "@/lib/elevenlabs";
+import { isLocalVoice, speakLocally } from "@/lib/localtts";
 import { ffmpeg, probeDuration } from "@/video/ffmpeg";
 import { hashOf, wordsFromAlignment } from "@/video/narration";
 import { ensureVideoDirs } from "@/video/paths";
@@ -98,7 +99,9 @@ export async function narrate(id: string, log: (s: string) => void) {
         voiced.push({ segmentId: b.seg.id, textHash, spokenText: b.spoken, audioPath: "", audioDuration: round(dur), words: wordsFromAlignment(b.spoken, b.map, alignment), opensSection });
       } else {
         log(`Voicing paragraph ${k + 1} of ${beats.length} (${b.seg.id})`);
-        const { audio, alignment } = await speakWithTimestamps(voice.id, b.spoken, { previousText: beats[k - 1]?.spoken, nextText: beats[k + 1]?.spoken });
+        const { audio, alignment } = isLocalVoice(voice.id)
+          ? await speakLocally(voice.id, b.spoken)
+          : await speakWithTimestamps(voice.id, b.spoken, { previousText: beats[k - 1]?.spoken, nextText: beats[k + 1]?.spoken });
         const audioPath = `audio/${b.seg.id}-${textHash}.mp3`;
         writeFileSync(path.join(root, audioPath), audio);
         voiced.push({
