@@ -17,5 +17,23 @@ Natural spoken sentences
 Organizations are "they"
 - Refer to companies and other organizations (labs, governments, agencies, universities, teams) as "they", never "it": "Nvidia says they'll ship it next year", "OpenAI raised prices because they're losing money on heavy users". The name keeps its normal verb ("Nvidia says", "Apple has"); only the pronoun changes. Products, models and things stay "it".
 
-Before saving, check the draft against these too: a take after each key fact, takes spread through the script with varied openers, sentences that flow into each other, no tacked-on echo sentences, and "they" for every organization.
+Hook and structure
+- The hook goes straight to the question or promise in the title. No early twist or side story that pulls the viewer away from it.
+- Put the sections in the order the creator names, not the order the research suggests.
+- Keep the video on its one subject. Cut tangents, and cut outside commentators unless they add something specific.
+- Each section's first line picks up from the previous section's last line: no cold opens. Every beat leads clearly into the next; drop a link line that doesn't actually follow from what came before.
+- A short version's hook mirrors the long video's hook, and the short keeps the long video's main angles.
+
+Clear on one hearing
+- Every reference must be clear the first time it's heard. Explain each group, term and "why" when it first comes up (who the sellers are, why the company gets no money from a sale, what a lock-up is for). Never leave a vague line like "the last group".
+- Don't define basic AI terms the audience already knows: tokens, parameters, open-weight, benchmarks, context window. This overrides the rule to define terms inline for these words; still define genuinely niche terms.
+- Name things concretely: the model's or product's actual name, not "their latest release".
+
+Words the voice reads aloud
+- Write acronyms and stylised names the way they're said, or the voice spells out the letters: "Meter" for METR, "A sixteen Z" for a16z. At the start of a paragraph, use the full name instead (Andreessen Horowitz): a spelled-out name sounds off there.
+
+Facts
+- Check any "record", "first", "biggest" or other comparison claim against more than one source before it goes in the script.
+
+Before saving, check the draft against these too: a take after each key fact, takes spread through the script with varied openers, sentences that flow into each other, no tacked-on echo sentences, "they" for every organization, a hook on the title's question, sections that pick up from each other, references clear on one hearing, no definitions of basic AI terms, and acronyms written as they're said.
 After writing, list the main takes the script makes in the creator's voice, a line each, so they can agree, change or drop them.

@@ -112,6 +112,10 @@ When `status` says every section is rendered and the joins are clean:
 The creator can drop files into the project folder and ask for them in the video. Images:
 `kinetic add-image <id> <file> --subject "…"`, then name the image in that section's notes or
 feedback. A recorded voiceover: `"voice": { "upload": "<file>" }` (step 4).
+Footage or screen recordings (a product demo, a launch video): cut the parts you need into a JPEG
+frame sequence with ffmpeg (30 fps, e.g. `video/assets/clips/<name>/f00001.jpg …`, plus a note of
+which source seconds each piece came from), then tell the section designer where the frames are,
+so the section draws the frame for each moment. Use it when the narration shows the product working.
 
 ## Script style
 The script rules end with style preferences (`preferences/script-style.md` in the kit). If the

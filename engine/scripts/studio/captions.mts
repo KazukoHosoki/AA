@@ -44,7 +44,7 @@ export async function burnCaptions(project: StudioProject, narration: Narration,
   const boxH = Math.round(width * (vertical ? 0.16 : 0.1));
   const fontSize = Math.round(width * (vertical ? 0.064 : 0.034));
   // Vertical: the card's bottom sits ~320px above the frame's bottom, just above where Shorts/Reels/TikTok draw the title and channel,
-  // and low enough to stay under the content (designs keep key content above y≈1500).
+  // and low enough to stay under the content (designs keep key content above y≈1420).
   const top = vertical ? height - 320 - boxH + Math.round(boxH * 0.15) : Math.round(height * 0.84 - boxH / 2);
   const font = project.style?.font ?? "Inter";
   // The caption card follows the video's background: a light card with dark words on light videos,
