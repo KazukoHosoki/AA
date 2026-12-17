@@ -52,6 +52,12 @@ credits), so say so the first time. Unchanged paragraphs are reused on later run
 sections (a ~20 s opening, then ~30–60 s each) and prints them. A vertical short is always one
 section (sec01), made in one go.
 
+It also checks every clip's ending for a vocal chop (a pause, then a scrap of sound to the end of
+the clip). If it prints a "Check bNN" line, silence that scrap as it says: mute the clip from the
+given second to its end with ffmpeg, keeping its length (e.g. `-af "volume=0:enable='gte(t,20.6)'"`,
+written back to the same file), then run `kinetic narrate <id>` again (free: every clip is reused)
+and re-render the section holding that paragraph. Mention it to the user in a line.
+
 ## 6. Storyboard (long form only; a short is one section and skips it)
 `kinetic rules storyboard <id>` and follow it: write the outline for every section
 and save it with the `storyboard` command. It keeps sections made in parallel from repeating ideas

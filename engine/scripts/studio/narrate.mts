@@ -53,6 +53,33 @@ async function speechEnd(file: string, duration: number, closeCut = false): Prom
   return duration;
 }
 
+/**
+ * A stray scrap of sound at the very end of a voice clip: a pause, then under half a second of sound
+ * that runs to the end of the file (usually the first syllable of the next paragraph, heard as a
+ * vocal chop between beats). Returns where it starts in the clip, or null for a clean ending.
+ */
+export async function endingScrap(file: string, duration: number): Promise<{ at: number; length: number; level: number } | null> {
+  const { spawn } = await import("node:child_process");
+  const { FFMPEG } = await import("@/video/paths");
+  const run = (args: string[]) =>
+    new Promise<string>((resolve) => {
+      let err = "";
+      const child = spawn(FFMPEG, ["-hide_banner", ...args, "-f", "null", "-"], { stdio: ["ignore", "ignore", "pipe"] });
+      child.stderr.on("data", (d) => (err += d));
+      child.on("close", () => resolve(err));
+    });
+  const log = await run(["-i", file, "-af", "silencedetect=noise=-40dB:d=0.2"]);
+  const starts = [...log.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
+  const ends = [...log.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+  const last = ends.at(-1);
+  // The last pause has to end before the file does, with only a short burst after it.
+  if (last === undefined || ends.length < starts.length || last >= duration - 0.02 || duration - last > 0.45) return null;
+  const stats = await run(["-ss", String(last), "-i", file, "-af", "astats=measure_perchannel=none"]);
+  const level = Number(stats.match(/RMS level dB: (-?[\d.]+)/)?.[1] ?? -Infinity);
+  if (!(level > -45)) return null; // breath or hiss, not a syllable
+  return { at: round(last), length: round(duration - last), level: Math.round(level) };
+}
+
 export async function narrate(id: string, log: (s: string) => void) {
   const project = getProject(id);
   if (!project.voice) throw new Error('Choose a voice first: set "voice" in project.json (see `studio voices`).');
@@ -98,7 +125,7 @@ export async function narrate(id: string, log: (s: string) => void) {
         voiced.push({ segmentId: b.seg.id, textHash, spokenText: b.spoken, audioPath: "", audioDuration: round(dur), words: wordsFromAlignment(b.spoken, b.map, alignment), opensSection });
       } else {
         log(`Voicing paragraph ${k + 1} of ${beats.length} (${b.seg.id})`);
-        const { audio, alignment } = await speakWithTimestamps(voice.id, b.spoken, { previousText: beats[k - 1]?.spoken, nextText: beats[k + 1]?.spoken });
+        const { audio, alignment } = await speakWithTimestamps(voice.id, b.spoken, { previousText: beats[k - 1]?.spoken });
         const audioPath = `audio/${b.seg.id}-${textHash}.mp3`;
         writeFileSync(path.join(root, audioPath), audio);
         voiced.push({
@@ -147,6 +174,16 @@ export async function narrate(id: string, log: (s: string) => void) {
   saveNarration(id, narration);
   const sections = await retime(id, narration, previous);
   log(`Narration: ${formatTime(total)} (${segments.length} paragraphs).`);
+  // Voiced clips only: an uploaded recording is one take, and the fake voice is silent.
+  for (const seg of "upload" in voice || "fake" in voice ? [] : segments) {
+    if (!seg.audioPath) continue;
+    const scrap = await endingScrap(path.join(root, seg.audioPath), seg.audioDuration);
+    if (scrap)
+      log(
+        `Check ${seg.segmentId}: its clip ends with a ${scrap.length}s scrap of sound after a pause, at ${formatTime(seg.start + scrap.at)} (${scrap.level} dB), likely a stray syllable. ` +
+          `Silence it: mute ${seg.audioPath} from ${scrap.at}s to its end (keep its length), then narrate again (free).`,
+      );
+  }
   return { narration, sections };
 }
 

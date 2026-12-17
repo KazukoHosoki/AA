@@ -132,14 +132,20 @@ export interface Alignment {
   character_end_times_seconds: number[];
 }
 
-/** Models that reject previous_text/next_text (seeded with eleven_v3, learned from 400s for others). */
+/** Models that reject previous_text (seeded with eleven_v3, learned from 400s for others). */
 const noStitching = new Set(["eleven_v3"]);
 
-/** Text to speech with per-character timing, which drives video/script synchronisation. */
+/**
+ * Text to speech with per-character timing, which drives video/script synchronisation.
+ * Only the previous paragraph is sent as context. Sending the next one (next_text) made the voice
+ * sometimes start saying it: a clip would end with a pause and a 0.02-0.1 s scrap of the next
+ * paragraph's first word, heard as a vocal chop between beats (about 3% of clips with eleven_v4;
+ * in a December 2026 re-voicing test, 4 of 8 such paragraphs did it again with next_text, 0 of 8 without).
+ */
 export async function speakWithTimestamps(
   voiceId: string,
   text: string,
-  context: { previousText?: string; nextText?: string } = {},
+  context: { previousText?: string } = {},
 ): Promise<{ audio: Buffer; alignment: Alignment }> {
   const model = await modelFor(voiceId);
   const request = (stitch: boolean) =>
@@ -149,12 +155,11 @@ export async function speakWithTimestamps(
         text,
         model_id: model,
         previous_text: stitch ? context.previousText : undefined,
-        next_text: stitch ? context.nextText : undefined,
       }),
     });
-  const stitch = !noStitching.has(model) && Boolean(context.previousText || context.nextText);
+  const stitch = !noStitching.has(model) && Boolean(context.previousText);
   const res = await request(stitch).catch((err: Error) => {
-    if (!stitch || !/previous_text|next_text/.test(err.message)) throw err;
+    if (!stitch || !/previous_text/.test(err.message)) throw err;
     noStitching.add(model);
     return request(false);
   });
